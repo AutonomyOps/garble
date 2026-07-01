@@ -1,0 +1,60 @@
+# gogarble_reflect.txtar — regression for the gomavlib-shape case:
+# a downstream library validates a value via reflect.TypeOf(x).Name()
+# and requires a specific prefix. Without the GOGARBLE exclude, garble
+# renames the struct and the check fails at run time. With the exclude,
+# the struct name is preserved and the check passes.
+#
+# This models the exact contract that motivated the ADK fork (#1136),
+# without depending on gomavlib itself as a test fixture.
+
+# ── Control: default GOGARBLE obfuscates the reflected package. ──────
+# The prefix check MUST fail because the struct name is now a hash.
+env GOGARBLE='*'
+exec garble build -o=bin_default$exe ./cmd
+! exec ./bin_default$exe
+stderr '^struct name must begin with .Message.'
+
+# ── ADK fork: exclude the reflected package. ────────────────────────
+# The struct name is preserved verbatim, so the reflection contract
+# passes and the program prints "ok".
+env GOGARBLE=*,!test/reflected
+exec garble build -o=bin_excluded$exe ./cmd
+exec ./bin_excluded$exe
+stdout '^ok$'
+! stderr .
+
+-- go.mod --
+module test
+
+go 1.23
+-- cmd/main.go --
+package main
+
+import (
+	"fmt"
+	"os"
+	"reflect"
+
+	"test/reflected"
+)
+
+func main() {
+	m := reflected.MessageHeartbeat{Type: 42}
+	name := reflect.TypeOf(m).Name()
+	if len(name) < 7 || name[:7] != "Message" {
+		fmt.Fprintf(os.Stderr, "struct name must begin with 'Message': got %q\n", name)
+		os.Exit(1)
+	}
+	fmt.Println("ok")
+}
+-- reflected/reflected.go --
+package reflected
+
+// MessageHeartbeat models the reflection contract used by gomavlib:
+// the type name is read via reflect.TypeOf and its prefix is checked.
+// A production consumer of this package would live outside the module
+// and be listed via GOGARBLE=*,!<pkg-prefix>.
+type MessageHeartbeat struct {
+	Type      uint32
+	Autopilot uint8
+}

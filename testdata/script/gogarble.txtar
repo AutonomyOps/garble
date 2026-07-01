@@ -16,6 +16,32 @@ binsubstr main$exe 'some long string to not obfuscate'
 env GOGARBLE=test/main
 exec garble build -o=main$exe ./stdimporter
 
+# ── ADK fork: GOGARBLE negation syntax ('!pattern') ─────────────────
+# Include everything, except the imported package. Inverts the earlier
+# case: the imported LongString is now visible (excluded → no literal
+# obfuscation), while the importer's own literal is still encoded
+# (still included in obfuscation via '*').
+env GOGARBLE=*,!test/main/imported
+exec garble -literals build -o=main_neg$exe ./importer
+binsubstr main_neg$exe 'some long string to obfuscate'
+! binsubstr main_neg$exe 'some long string to not obfuscate'
+
+# Negation-only (no positive pattern) selects nothing. Same failure
+# mode as an empty GOGARBLE — build errors out.
+env GOGARBLE=!test/main
+! exec garble build -o=main_negonly$exe ./standalone
+stderr '^GOGARBLE="!test/main" does not match any packages to be built$'
+
+# Sanity: negation without any '!' is byte-identical to upstream.
+# Restore the plain include, prove the original obfuscation still fires.
+env GOGARBLE=test/main/imported
+exec garble -literals build -o=main_upstream$exe ./importer
+! binsubstr main_upstream$exe 'some long string to obfuscate'
+binsubstr main_upstream$exe 'some long string to not obfuscate'
+
+# Restore for downstream cases.
+env GOGARBLE=test/main
+
 [short] stop # rebuilding std is slow
 
 # Go back to the default of obfuscating all packages.

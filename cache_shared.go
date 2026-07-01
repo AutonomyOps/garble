@@ -402,7 +402,7 @@ func appendListedPackages(packages []string, mainBuild bool) error {
 		case pkg.Name == "main" && strings.HasSuffix(path, ".test"),
 			path == "command-line-arguments",
 			strings.HasPrefix(path, "plugin/unnamed"),
-			module.MatchPrefixPatterns(sharedCache.GOGARBLE, path):
+			matchGOGARBLE(sharedCache.GOGARBLE, path):
 
 			pkg.ToObfuscate = true
 			anyToObfuscate = true
@@ -413,11 +413,61 @@ func appendListedPackages(packages []string, mainBuild bool) error {
 	}
 
 	// Don't error if the user ran: GOGARBLE='*' garble build runtime
-	if !anyToObfuscate && !module.MatchPrefixPatterns(sharedCache.GOGARBLE, "runtime") {
+	if !anyToObfuscate && !matchGOGARBLE(sharedCache.GOGARBLE, "runtime") {
 		return fmt.Errorf("GOGARBLE=%q does not match any packages to be built", sharedCache.GOGARBLE)
 	}
 
 	return nil
+}
+
+// matchGOGARBLE reports whether path is selected by the GOGARBLE value,
+// honoring a downstream negation syntax:
+//
+//	GOGARBLE=github.com/...                                 // include all github.com paths
+//	GOGARBLE=*,!github.com/bluenviron/gomavlib/v3/...       // include everything, EXCEPT gomavlib
+//
+// A path is selected iff at least one non-negated pattern matches AND no
+// negated pattern matches. Empty value selects nothing, matching upstream
+// module.MatchPrefixPatterns behavior. A value containing only negations
+// (e.g. "!foo") matches nothing — callers must include a positive pattern
+// (typically "*") for the exclusion to have an effect.
+//
+// This is a downstream extension for the AutonomyOps ADK garble fork to
+// skip identifier obfuscation for reflection-sensitive third-party
+// packages such as github.com/bluenviron/gomavlib/v3, which validates
+// dialect message struct names via reflect.TypeOf().Name(). See ADK
+// issue #1136. Upstream request tracked at
+// https://github.com/burrowers/garble/issues/631.
+//
+// When GOGARBLE contains no '!' patterns, this function is behaviorally
+// identical to module.MatchPrefixPatterns and adds zero cost.
+func matchGOGARBLE(patterns, path string) bool {
+	if patterns == "" {
+		return false
+	}
+	if !strings.Contains(patterns, "!") {
+		// Fast path: no negations. Byte-identical to upstream behavior.
+		return module.MatchPrefixPatterns(patterns, path)
+	}
+	var includes, excludes []string
+	for _, p := range strings.Split(patterns, ",") {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			continue
+		}
+		if strings.HasPrefix(p, "!") {
+			excludes = append(excludes, p[1:])
+		} else {
+			includes = append(includes, p)
+		}
+	}
+	if len(excludes) > 0 && module.MatchPrefixPatterns(strings.Join(excludes, ","), path) {
+		return false
+	}
+	if len(includes) == 0 {
+		return false
+	}
+	return module.MatchPrefixPatterns(strings.Join(includes, ","), path)
 }
 
 var listedRuntimeAndLinknamed = false

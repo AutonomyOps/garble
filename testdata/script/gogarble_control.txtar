@@ -1,0 +1,43 @@
+# gogarble_control.txtar — exclusion is limited to matched packages.
+# When we exclude test/kept, the test/obfuscated sibling MUST still be
+# obfuscated. Guards against a regression where '!' widens too far
+# (e.g. accidentally treating "test" as a bare prefix and swallowing
+# both siblings).
+
+env GOGARBLE=*,!test/kept
+exec garble -literals build -o=main$exe ./cmd
+
+# The kept package's literal survives verbatim (excluded → no
+# literal obfuscation).
+binsubstr main$exe 'kept-literal-survives-verbatim'
+
+# The obfuscated sibling's literal is NOT visible (still included in
+# obfuscation via '*'). This is the specific silent-broadening tripwire:
+# if the exclusion parser fell back to "match test" instead of "match
+# test/kept", this assertion would fail.
+! binsubstr main$exe 'obfuscated-literal-must-be-hidden'
+
+-- go.mod --
+module test
+
+go 1.23
+-- cmd/main.go --
+package main
+
+import (
+	"test/kept"
+	"test/obfuscated"
+)
+
+func main() {
+	println(kept.KeptLiteral)
+	println(obfuscated.ObfuscatedLiteral)
+}
+-- kept/kept.go --
+package kept
+
+var KeptLiteral = "kept-literal-survives-verbatim"
+-- obfuscated/obfuscated.go --
+package obfuscated
+
+var ObfuscatedLiteral = "obfuscated-literal-must-be-hidden"

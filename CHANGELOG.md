@@ -1,5 +1,39 @@
 # Changelog
 
+## [v0.16.0-adk.1] - 2026-07-01 (AutonomyOps ADK fork)
+
+Downstream fork by AutonomyOps ADK; base = upstream v0.16.0.
+
+Adds package-level negation syntax to `GOGARBLE` so reflection-sensitive
+third-party packages can be preserved from identifier obfuscation while
+the rest of the binary stays obfuscated:
+
+```
+GOGARBLE=*,!github.com/bluenviron/gomavlib/v3/...
+```
+
+A pattern prefixed with `!` EXCLUDES matching packages. A path is
+selected iff at least one non-negated pattern matches AND no negated
+pattern matches. When `GOGARBLE` contains no `!` patterns, behavior is
+byte-identical to upstream (fast path — same `module.MatchPrefixPatterns`
+call, no extra work).
+
+Excluded packages skip identifier, literal, and control-flow obfuscation
+— this is a package-level bypass tied to the existing `pkg.ToObfuscate`
+gate, not a per-symbol keep directive.
+
+Motivator: gomavlib validates dialect message struct names via
+`reflect.TypeOf(x).Elem().Name()` with a `HasPrefix(name, "Message")`
+check. Upstream garble renames those types and the check fails at run
+time (ADK issue #1134, upstream request #631, mvdan umbrella #369).
+
+Delta vs upstream:
+* `cache_shared.go` — `matchGOGARBLE` helper alongside `appendListedPackages`
+* `README.md` — one-paragraph documentation
+* `testdata/script/gogarble.txtar` — three new cases at the existing test
+* `testdata/script/gogarble_reflect.txtar` — reflection-regression coverage
+* `testdata/script/gogarble_control.txtar` — silent-broadening tripwire
+
 ## [v0.16.0] - 2026-04-12
 
 This release adds support for Go 1.26 and drops support for Go 1.25.
