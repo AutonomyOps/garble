@@ -39,6 +39,15 @@ You can manually specify which packages to obfuscate via `GOGARBLE`,
 a comma-separated list of glob patterns matching package path prefixes.
 This format is borrowed from `GOPRIVATE`; see `go help private`.
 
+**Downstream extension (AutonomyOps ADK fork):** a pattern prefixed with
+`!` EXCLUDES matching packages. For example
+`GOGARBLE=*,!github.com/bluenviron/gomavlib/v3/...` obfuscates everything
+except the gomavlib subtree, which is left alone so its reflection-based
+struct-name check (`HasPrefix(name, "Message")`) still passes. Excluded
+packages skip identifier, literal, and control-flow obfuscation — this
+is a package-level bypass, not a per-symbol keep directive. Tracks
+[upstream #631](https://github.com/burrowers/garble/issues/631).
+
 Note that commands like `garble build` will use the `go` version found in your
 `$PATH`. To use different versions of Go, you can [use `GOTOOLCHAIN`](https://go.dev/doc/toolchain).
 
